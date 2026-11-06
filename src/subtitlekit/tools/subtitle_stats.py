@@ -1,3 +1,6 @@
+import codecs
+
+import chardet
 import pysrt
 import pandas as pd
 import numpy as np
@@ -106,6 +109,14 @@ def calculate_ideal_cps(text: str, current_duration: float, gap_to_next: float, 
 
 def analyze_subtitles_from_bytes(content: bytes, filename: str) -> Tuple[pd.DataFrame, Dict]:
     encodings = ['utf-8', 'utf-8-sig', 'latin-1', 'cp1253', 'iso-8859-7']
+    # latin-1 accepts any bytes, so Greek 8-bit files never reached cp1253.
+    # chardet's confidence is low on short subtitles, so trust only a Greek guess.
+    detected = chardet.detect(content).get('encoding')
+    try:
+        if detected and codecs.lookup(detected).name in ('cp1253', 'iso8859-7'):
+            encodings.insert(2, detected)
+    except LookupError:
+        pass
     subs = None
 
     for encoding in encodings:
