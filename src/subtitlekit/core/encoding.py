@@ -2,8 +2,74 @@
 Utilities for robust encoding detection and handling.
 """
 
+import unicodedata
+
 import chardet
 from typing import Tuple, Optional
+
+
+# Symbols that real subtitles almost never contain, but that one Greek codec
+# makes from a byte the other one reads as text: cp1253 0xA4 "¤" is "€" in
+# iso-8859-7, and iso-8859-7 0x85 (a C1 control) is "…" in cp1253.
+_STRAY = set("¤¶΅") | {chr(c) for c in range(0x80, 0xA0)}
+
+
+def _greek_letters(text: str) -> Optional[int]:
+    """Count letters in all-Greek, normally cased words.
+
+    Return None unless Greek words of 2+ letters outnumber suspect words:
+    words that mix Greek with other letters, as Western text decoded as Greek
+    does ("Café" -> "Cafι"), or have a capital after a small letter, as the
+    wrong Greek codec does ("Απ’" -> "ΑπΆ").
+    """
+    letters = pure = suspect = 0
+    words = "".join(c if c.isalpha() else " " for c in text).split()
+    for word in words:
+        greek = sum(unicodedata.name(c, "").startswith("GREEK") for c in word)
+        if not greek:
+            continue
+        cased = word.isupper() or not any(c.isupper() for c in word[1:])
+        # "Ά" inside a word is a misread iso-8859-7 apostrophe ("ΑΠ’" -> "ΑΠΆ").
+        cased = cased and "Ά" not in word[1:]
+        if greek == len(word) and cased:
+            letters += greek
+            pure += greek >= 2
+        else:
+            suspect += 1
+    return letters if pure > suspect else None
+
+
+def guess_legacy_encoding(data: bytes) -> str:
+    """Pick the 8-bit encoding for subtitle bytes that are not UTF-8.
+
+    Returns 'cp1253' or 'iso-8859-7' when that decoding gives Greek words,
+    else 'latin-1' (the Western fallback). Deterministic, so it does not
+    depend on chardet, whose guess on short lines changes between releases.
+    The two Greek codecs differ in a few bytes ("Ά", "€", quotes); the one
+    that yields more Greek letters wins, then the one with fewer stray
+    symbols, then cp1253.
+
+    Limits, where the bytes are ambiguous:
+    - Without a Greek word of 2+ letters, input stays latin-1. A lone 0xA2 is
+      "Ά" in cp1253 and "¢" in latin-1.
+    - A word-initial iso-8859-7 apostrophe ("’ντάξει") has the same bytes as
+      cp1253 "Άντάξει"; cp1253 wins.
+    - A Western word made only of 8-bit letters reads as Greek ("ÆØÅ" is
+      "ΖΨΕ" in both Greek codecs).
+    """
+    best, best_score = "latin-1", None
+    for encoding in ("cp1253", "iso-8859-7"):
+        try:
+            text = data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+        letters = _greek_letters(text)
+        if letters is None:
+            continue
+        score = (letters, -sum(c in _STRAY for c in text))
+        if best_score is None or score > best_score:
+            best, best_score = encoding, score
+    return best
 
 
 def detect_file_encoding(file_path: str) -> Tuple[Optional[str], float]:

@@ -1,6 +1,3 @@
-import codecs
-
-import chardet
 import pysrt
 import pandas as pd
 import numpy as np
@@ -10,6 +7,8 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 import os
 import tempfile
+
+from subtitlekit.core.encoding import guess_legacy_encoding
 
 @dataclass
 class SubtitleData:
@@ -108,15 +107,8 @@ def calculate_ideal_cps(text: str, current_duration: float, gap_to_next: float, 
     return ideal_cps, final_duration
 
 def analyze_subtitles_from_bytes(content: bytes, filename: str) -> Tuple[pd.DataFrame, Dict]:
-    encodings = ['utf-8', 'utf-8-sig', 'latin-1', 'cp1253', 'iso-8859-7']
-    # latin-1 accepts any bytes, so Greek 8-bit files never reached cp1253.
-    # chardet's confidence is low on short subtitles, so trust only a Greek guess.
-    detected = chardet.detect(content).get('encoding')
-    try:
-        if detected and codecs.lookup(detected).name in ('cp1253', 'iso8859-7'):
-            encodings.insert(2, detected)
-    except LookupError:
-        pass
+    # latin-1 accepts any bytes, so pick the Greek or Western codec first.
+    encodings = ['utf-8', 'utf-8-sig', guess_legacy_encoding(content), 'latin-1']
     subs = None
 
     for encoding in encodings:
