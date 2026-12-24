@@ -98,8 +98,8 @@ def read_srt_with_fallback(file_path: str) -> str:
     
     Tries in order:
     1. UTF-8 with BOM (utf-8-sig)
-    2. UTF-8 without BOM
-    3. Auto-detected encoding
+    2. A Greek 8-bit codec when the bytes decode to Greek words
+    3. chardet's confident guess (e.g. Windows-1252 for Western text)
     4. Latin-1 (fallback - never fails)
     
     Args:
@@ -108,18 +108,29 @@ def read_srt_with_fallback(file_path: str) -> str:
     Returns:
         File content as string
     """
-    encodings_to_try = [
-        'utf-8-sig',  # UTF-8 with BOM
-        'utf-8',      # UTF-8 without BOM
-    ]
+    with open(file_path, 'rb') as f:
+        raw = f.read()
+
+    try:
+        return raw.decode('utf-8-sig').replace('\r\n', '\n').replace('\r', '\n')
+    except UnicodeDecodeError:
+        pass
+
+    # Greek 8-bit files are ambiguous to chardet on short cues; pick the codec
+    # from the Greek words in the whole file instead of its confidence.
+    greek = guess_legacy_encoding(raw)
+    if greek != 'latin-1':
+        return raw.decode(greek).replace('\r\n', '\n').replace('\r', '\n')
     
+    encodings_to_try: list[str] = []
     # Add auto-detected encoding
     try:
-        detected_enc, confidence = detect_file_encoding(file_path)
+        detected = chardet.detect(raw)
+        detected_enc, confidence = detected.get('encoding'), detected.get('confidence', 0)
         if detected_enc and confidence > 0.7:
             # Only use if confidence is high
             if detected_enc.lower() not in [e.lower() for e in encodings_to_try]:
-                encodings_to_try.insert(2, detected_enc)
+                encodings_to_try.append(detected_enc)
     except Exception:
         pass  # If detection fails, continue with defaults
     
@@ -134,9 +145,7 @@ def read_srt_with_fallback(file_path: str) -> str:
     last_error = None
     for encoding in encodings_to_try:
         try:
-            with open(file_path, 'r', encoding=encoding) as f:
-                content = f.read()
-            return content
+            return raw.decode(encoding).replace('\r\n', '\n').replace('\r', '\n')
         except (UnicodeDecodeError, LookupError) as e:
             last_error = e
             continue

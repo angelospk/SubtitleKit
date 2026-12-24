@@ -1,6 +1,6 @@
 import pytest
 
-from subtitlekit.core.encoding import guess_legacy_encoding
+from subtitlekit.core.encoding import guess_legacy_encoding, read_srt_with_fallback
 
 
 @pytest.mark.parametrize(
@@ -43,3 +43,32 @@ def test_guess_legacy_encoding_word_initial_iso_apostrophe_is_ambiguous():
     # Known limit: iso-8859-7 "’ντάξει" has the same bytes as cp1253
     # "Άντάξει", and both read as Greek words. The cp1253 reading wins.
     assert guess_legacy_encoding("’ντάξει, πάμε.".encode("iso-8859-7")) == "cp1253"
+
+
+def _srt(lines):
+    return "".join(
+        f"{i + 1}\n00:00:{i % 60:02d},000 --> 00:00:{i % 60:02d},900\n{line}\n\n"
+        for i, line in enumerate(lines)
+    )
+
+
+@pytest.mark.parametrize("encoding", ["cp1253", "iso-8859-7", "utf-8", "utf-8-sig"])
+@pytest.mark.parametrize("cues", [1, 10])
+def test_read_srt_with_fallback_decodes_greek(tmp_path, encoding, cues):
+    lines = [
+        "Πού ήσουν χθες το βράδυ;",
+        "Η μητέρα μου δουλεύει στο νοσοκομείο.",
+        "Έλα, πάμε σπίτι.",
+        "Όχι. Ποτέ.",
+    ]
+    text = _srt([lines[i % len(lines)] for i in range(cues)])
+    path = tmp_path / "greek.srt"
+    path.write_bytes(text.encode(encoding))
+    assert read_srt_with_fallback(str(path)) == text
+
+
+def test_read_srt_with_fallback_keeps_windows_1252(tmp_path):
+    text = _srt(["Don’t “stop” wait… it’s café – yes — naïve", "I’m here"])
+    path = tmp_path / "western.srt"
+    path.write_bytes(text.encode("cp1252"))
+    assert read_srt_with_fallback(str(path)) == text
