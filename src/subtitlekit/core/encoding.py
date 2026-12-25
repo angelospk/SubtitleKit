@@ -18,16 +18,12 @@ _GREEK_RARE = set("ΖΞΨ")
 
 def _plausible_greek(word: str) -> bool:
     """Reject all-uppercase 8-bit words that are not plausible Greek."""
+    if not word.isupper():
+        return True
     upper = word.upper()
-    if word.isupper() and not any(c in _GREEK_VOWELS for c in upper):
+    if not any(c in _GREEK_VOWELS for c in upper):
         return False
-    for i, c in enumerate(upper):
-        if c not in _GREEK_RARE:
-            continue
-        for j in (i - 1, i + 1):
-            if 0 <= j < len(upper) and upper[j].isalpha() and upper[j] not in _GREEK_VOWELS:
-                return False
-    return True
+    return not any(a in _GREEK_RARE and b in _GREEK_RARE for a, b in zip(upper, upper[1:]))
 
 
 def _greek_letters(text: str) -> Optional[int]:

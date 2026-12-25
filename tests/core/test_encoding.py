@@ -33,6 +33,14 @@ def test_guess_legacy_encoding_western():
     assert guess_legacy_encoding("ÆØÅ".encode("cp1252")) == "latin-1"
 
 
+@pytest.mark.parametrize("text", ["βενζίνη", "τζάμι", "έξτρα", "εξπρές", "μελιτζάνα"])
+@pytest.mark.parametrize("encoding", ["cp1253", "iso-8859-7"])
+def test_guess_legacy_encoding_accepts_lowercase_greek_rare_clusters(text, encoding):
+    raw = text.encode(encoding)
+    assert guess_legacy_encoding(raw) == "cp1253"
+    assert raw.decode("cp1253") == text
+
+
 @pytest.mark.parametrize("data", [b"Hello", "Ά".encode("cp1253"), "é".encode("latin-1")])
 def test_guess_legacy_encoding_without_greek_word_falls_back_to_latin1(data):
     # A lone 8-bit letter has no word context: 0xA2 is "Ά" in cp1253 and
