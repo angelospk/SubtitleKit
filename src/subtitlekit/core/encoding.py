@@ -12,6 +12,22 @@ from typing import Tuple, Optional
 # makes from a byte the other one reads as text: cp1253 0xA4 "¤" is "€" in
 # iso-8859-7, and iso-8859-7 0x85 (a C1 control) is "…" in cp1253.
 _STRAY = set("¤¶΅") | {chr(c) for c in range(0x80, 0xA0)}
+_GREEK_VOWELS = set("ΑΕΗΙΟΥΩΆΈΉΊΌΎΏ")
+_GREEK_RARE = set("ΖΞΨ")
+
+
+def _plausible_greek(word: str) -> bool:
+    """Reject all-uppercase 8-bit words that are not plausible Greek."""
+    upper = word.upper()
+    if word.isupper() and not any(c in _GREEK_VOWELS for c in upper):
+        return False
+    for i, c in enumerate(upper):
+        if c not in _GREEK_RARE:
+            continue
+        for j in (i - 1, i + 1):
+            if 0 <= j < len(upper) and upper[j].isalpha() and upper[j] not in _GREEK_VOWELS:
+                return False
+    return True
 
 
 def _greek_letters(text: str) -> Optional[int]:
@@ -31,7 +47,7 @@ def _greek_letters(text: str) -> Optional[int]:
         cased = word.isupper() or not any(c.isupper() for c in word[1:])
         # "Ά" inside a word is a misread iso-8859-7 apostrophe ("ΑΠ’" -> "ΑΠΆ").
         cased = cased and "Ά" not in word[1:]
-        if greek == len(word) and cased:
+        if greek == len(word) and cased and _plausible_greek(word):
             letters += greek
             pure += greek >= 2
         else:
@@ -54,8 +70,9 @@ def guess_legacy_encoding(data: bytes) -> str:
       "Ά" in cp1253 and "¢" in latin-1.
     - A word-initial iso-8859-7 apostrophe ("’ντάξει") has the same bytes as
       cp1253 "Άντάξει"; cp1253 wins.
-    - A Western word made only of 8-bit letters reads as Greek ("ÆØÅ" is
-      "ΖΨΕ" in both Greek codecs).
+    - A Western word made only of 8-bit letters can look like an uppercase
+      Greek word. Implausible Greek clusters (e.g. "ÆØÅ" -> "ΖΨΕ") stay
+      latin-1; genuinely ambiguous short strings still follow the Greek reading.
     """
     best, best_score = "latin-1", None
     for encoding in ("cp1253", "iso-8859-7"):

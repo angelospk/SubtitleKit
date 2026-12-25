@@ -107,11 +107,18 @@ def calculate_ideal_cps(text: str, current_duration: float, gap_to_next: float, 
     return ideal_cps, final_duration
 
 def analyze_subtitles_from_bytes(content: bytes, filename: str) -> Tuple[pd.DataFrame, Dict]:
-    # latin-1 accepts any bytes, so pick the Greek or Western codec first.
-    encodings = ['utf-8', 'utf-8-sig', guess_legacy_encoding(content), 'latin-1']
+    # latin-1 accepts any bytes, so pick the Greek or Western codec only after UTF-8 fails.
+    def candidates():
+        yield 'utf-8'
+        yield 'utf-8-sig'
+        legacy = guess_legacy_encoding(content)
+        if legacy != 'latin-1':
+            yield legacy
+        yield 'latin-1'
+
     subs = None
 
-    for encoding in encodings:
+    for encoding in candidates():
         try:
             text = content.decode(encoding)
             temp_path = None

@@ -30,6 +30,7 @@ def test_guess_legacy_encoding_greek(text, encoding):
 
 def test_guess_legacy_encoding_western():
     assert guess_legacy_encoding("Café crème".encode("latin-1")) == "latin-1"
+    assert guess_legacy_encoding("ÆØÅ".encode("cp1252")) == "latin-1"
 
 
 @pytest.mark.parametrize("data", [b"Hello", "Ά".encode("cp1253"), "é".encode("latin-1")])
@@ -70,5 +71,12 @@ def test_read_srt_with_fallback_decodes_greek(tmp_path, encoding, cues):
 def test_read_srt_with_fallback_keeps_windows_1252(tmp_path):
     text = _srt(["Don’t “stop” wait… it’s café – yes — naïve", "I’m here"])
     path = tmp_path / "western.srt"
+    path.write_bytes(text.encode("cp1252"))
+    assert read_srt_with_fallback(str(path)) == text
+
+
+def test_read_srt_with_fallback_keeps_all_high_byte_western_word(tmp_path):
+    text = _srt(["ÆØÅ"])
+    path = tmp_path / "danish.srt"
     path.write_bytes(text.encode("cp1252"))
     assert read_srt_with_fallback(str(path)) == text
