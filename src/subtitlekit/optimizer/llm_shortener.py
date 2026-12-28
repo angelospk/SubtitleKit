@@ -9,6 +9,11 @@ from .options import OptimizationOptions
 
 logger = logging.getLogger(__name__)
 
+
+def _visible_char_count(text: str) -> int:
+    """Count subtitle characters without line-break separators."""
+    return len(text.replace('\n', '').replace('\r', ''))
+
 @dataclass
 class HighCPSSegment:
     """A subtitle segment that needs LLM shortening."""
@@ -38,7 +43,7 @@ def find_high_cps_segments(
             continue
 
         # Calculate how many chars need to be reduced
-        current_chars = len(sub.text.replace('\n', '').replace('\r', ''))
+        current_chars = _visible_char_count(sub.text)
         target_chars = int(options.cps_target * duration)
         chars_to_reduce = current_chars - target_chars
 
@@ -89,7 +94,7 @@ Rules:
     prompt = base_rules + "\nSegments to shorten:\n"
 
     for seg in segments:
-        char_count = len(seg.original_text.replace('\n', '').replace('\r', ''))
+        char_count = _visible_char_count(seg.original_text)
         context_before = seg.context_before[:50] + "..." if seg.context_before else "(start)"
         context_after = seg.context_after[:50] + "..." if seg.context_after else "(end)"
         prompt += f"""
@@ -104,6 +109,37 @@ next_is_uppercase: {seg.next_is_uppercase}
 
     prompt += "\nReturn JSON array like: [{\"index\": 1, \"text\": \"shortened text\"}, ...]\n"
     return prompt
+
+
+def apply_shortening_results(
+    segments: List[HighCPSSegment], results: list
+) -> List[HighCPSSegment]:
+    """Apply only non-empty model results that fit their requested limit."""
+    by_index = {seg.index: seg for seg in segments}
+    for item in results:
+        if not isinstance(item, dict) or 'index' not in item or not isinstance(item.get('text'), str):
+            continue
+
+        segment = by_index.get(item['index'])
+        if segment is None:
+            continue
+
+        text = item['text'].strip()
+        max_chars = _visible_char_count(segment.original_text) - segment.chars_to_reduce
+        if not text:
+            logger.warning("Ignoring empty shortening for subtitle %s", segment.index)
+            continue
+        if _visible_char_count(text) > max_chars:
+            logger.warning(
+                "Ignoring over-limit shortening for subtitle %s (%d > %d chars)",
+                segment.index,
+                _visible_char_count(text),
+                max_chars,
+            )
+            continue
+        segment.shortened_text = text
+
+    return segments
 
 def shorten_with_llm(
     segments: List[HighCPSSegment],
@@ -149,13 +185,7 @@ def shorten_with_llm(
         results = json.loads(cleaned_text.strip())
         
         # Map results back to segments
-        idx_to_text = {item['index']: item['text'] for item in results if 'index' in item and 'text' in item}
-        
-        for seg in segments:
-            if seg.index in idx_to_text:
-                seg.shortened_text = idx_to_text[seg.index]
-                
-        return segments
+        return apply_shortening_results(segments, results)
     except Exception as e:
         logger.error(f"Error during LLM shortening: {str(e)}")
         return segments

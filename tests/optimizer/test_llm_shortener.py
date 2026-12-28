@@ -1,6 +1,6 @@
 import pytest
 from unittest.mock import MagicMock, patch
-from subtitlekit.optimizer.llm_shortener import find_high_cps_segments, build_shortening_prompt, HighCPSSegment
+from subtitlekit.optimizer.llm_shortener import find_high_cps_segments, build_shortening_prompt, HighCPSSegment, apply_shortening_results
 from subtitlekit.optimizer.options import OptimizationOptions
 import pysrt
 
@@ -25,3 +25,29 @@ def test_build_shortening_prompt_no_simplify():
     seg = HighCPSSegment(index=1, original_text="Text", current_cps=25.0, target_cps=20.0, chars_to_reduce=5)
     prompt = build_shortening_prompt([seg], simplify=False)
     assert "SIMPLIFICATION RULE" not in prompt
+
+
+def test_shortener_rejects_model_text_over_character_limit():
+    segment = HighCPSSegment(
+        index=1,
+        original_text="This subtitle is too long",
+        current_cps=30.0,
+        target_cps=10.0,
+        chars_to_reduce=10,
+    )
+    result = apply_shortening_results([segment], [{"index": 1, "text": "This is still far too long"}])
+
+    assert result[0].shortened_text is None
+
+
+def test_shortener_accepts_model_text_within_character_limit():
+    segment = HighCPSSegment(
+        index=1,
+        original_text="This subtitle is too long",
+        current_cps=30.0,
+        target_cps=10.0,
+        chars_to_reduce=10,
+    )
+    result = apply_shortening_results([segment], [{"index": 1, "text": "Short text"}])
+
+    assert result[0].shortened_text == "Short text"
