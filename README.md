@@ -3,6 +3,7 @@
 [![PyPI version](https://badge.fury.io/py/subtitlekit.svg)](https://badge.fury.io/py/subtitlekit)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+<a href="https://deepwiki.com/angelospk/SubtitleKit"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
 
 Comprehensive Python library and desktop application for subtitle processing, synchronization, and correction.
 
