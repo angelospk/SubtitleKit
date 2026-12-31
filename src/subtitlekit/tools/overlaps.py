@@ -158,10 +158,11 @@ def fix_problematic_timings(input_path: str,
             actual_input_path = input_path
 
     print(f"Loading input: {Path(actual_input_path).name}")
-    input_content = read_srt_with_fallback(actual_input_path)
-    
-    if temp_cleaned_path and os.path.exists(temp_cleaned_path):
-        os.unlink(temp_cleaned_path)
+    try:
+        input_content = read_srt_with_fallback(actual_input_path)
+    finally:
+        if temp_cleaned_path:
+            Path(temp_cleaned_path).unlink(missing_ok=True)
         
     input_subs = pysrt.from_string(input_content)
     
